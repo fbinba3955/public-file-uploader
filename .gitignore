@@ -1,0 +1,11 @@
+/public-file-uploader
+/ffmpeg
+/.idea/
+.DS_Store
+.env
+.env.*
+*.pem
+*.key
+*.log
+*accounts.json
+.favorites.json

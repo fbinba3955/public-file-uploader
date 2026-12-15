@@ -1,0 +1,17 @@
+[Unit]
+Description=Web uploader for the public file directory
+After=network.target
+
+[Service]
+ExecStart=/opt/public-file-uploader/public-file-uploader
+User=ubuntu
+Group=ubuntu
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/srv/public-files
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文件浏览</title>
+  <link rel="stylesheet" href="/upload.css">
+  <script src="/media.js" defer></script>
+  <script src="/files.js" defer></script>
+</head>
+<body>
+  <main class="browse-panel">
+    <div class="library-header">
+      <h1 id="browse-title">文件浏览</h1>
+      <div class="account-actions">
+        <a class="nav-link" href="/">返回上传页</a>
+        <form class="account-menu" method="post" action="/logout">
+          <span class="account-name" aria-label="当前用户 {{.}}">{{.}}</span>
+          <button class="secondary" type="submit">退出登录</button>
+        </form>
+      </div>
+    </div>
+    <div class="browse-search">
+      <div>
+        <label for="file-search">搜索文件</label>
+        <input id="file-search" type="search" placeholder="输入文件名或路径">
+      </div>
+      <button id="refresh-files" class="secondary" type="button">刷新列表</button>
+    </div>
+    <div id="file-categories" class="file-categories" role="group" aria-label="文件类型">
+      <button type="button" data-category="" aria-pressed="true">全部</button>
+      <button type="button" data-category="文档" aria-pressed="false">文档</button>
+      <button type="button" data-category="音频" aria-pressed="false">音频</button>
+      <button type="button" data-category="视频" aria-pressed="false">视频</button>
+      <button type="button" data-category="压缩包" aria-pressed="false">压缩包</button>
+      <button type="button" data-category="安装包" aria-pressed="false">安装包</button>
+      <button type="button" data-category="其他" aria-pressed="false">其他</button>
+    </div>
+    <p id="file-count" role="status"></p>
+    <p id="file-feedback" role="status"></p>
+    <ul id="files" class="files files-grid" data-limit="24" aria-label="文件列表"></ul>
+    <nav id="file-pagination" class="file-pagination" aria-label="分页" hidden>
+      <button id="previous-page" class="secondary" type="button">上一页</button>
+      <span id="file-page" aria-live="polite"></span>
+      <button id="next-page" class="secondary" type="button">下一页</button>
+    </nav>
+  </main>
+</body>
+</html>

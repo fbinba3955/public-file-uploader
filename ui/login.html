@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>挂载服务登录</title>
+  <link rel="stylesheet" href="/upload.css">
+</head>
+<body>
+  <main class="login-panel">
+    <h1>挂载服务登录</h1>
+    {{if .Message}}<p class="login-error" role="alert">{{.Message}}</p>{{end}}
+    <form method="post" action="/login">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <div>
+        <label for="username">用户名</label>
+        <input id="username" name="username" autocomplete="username" required autofocus>
+      </div>
+      <div>
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button type="submit">登录</button>
+    </form>
+  </main>
+</body>
+</html>
