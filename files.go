@@ -26,6 +26,7 @@ type listedFile struct {
 	Preview  string    `json:"preview,omitempty"`
 	Owner    string    `json:"owner,omitempty"`
 	Favorite bool      `json:"favorite,omitempty"`
+	Remark   string    `json:"remark,omitempty"`
 	Modified time.Time `json:"-"`
 }
 
@@ -60,13 +61,18 @@ func listFiles(w http.ResponseWriter, r *http.Request) {
 	search := strings.ToLower(strings.TrimSpace(query.Get("q")))
 
 	account := requestAccount(r)
-	files, err := listSpaceFiles(account.uploadSpace(), "", category, search, limit > 0)
+	// 每次请求只读取一次登录账号的备注，按列表中显示的完整路径匹配。
+	remarks, err := readFileRecords[fileRemark](remarkFile(account))
+	if err != nil {
+		log.Printf("读取备注失败：%v", err)
+	}
+	files, err := listSpaceFiles(account.uploadSpace(), "", category, search, limit > 0, remarks)
 	if err != nil {
 		fileServerError(w, "读取文件列表", err)
 		return
 	}
 	if account == adminAccount {
-		others, err := listSpaceFiles(guestSpace, guestPrefix+"/", category, search, limit > 0)
+		others, err := listSpaceFiles(guestSpace, guestPrefix+"/", category, search, limit > 0, remarks)
 		if err != nil {
 			fileServerError(w, "读取文件列表", err)
 			return
@@ -120,7 +126,7 @@ func listFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 // listSpaceFiles 枚举一个账号空间，并为管理员标记 guest 的文件。
-func listSpaceFiles(space fileSpace, prefix, category, search string, includePreview bool) ([]listedFile, error) {
+func listSpaceFiles(space fileSpace, prefix, category, search string, includePreview bool, remarks map[string]fileRemark) ([]listedFile, error) {
 	root, err := os.OpenRoot(space.root)
 	if err != nil {
 		return nil, err
@@ -153,7 +159,11 @@ func listSpaceFiles(space fileSpace, prefix, category, search string, includePre
 		if !entry.Type().IsRegular() {
 			return nil
 		}
-		if !strings.Contains(strings.ToLower(prefix+path), search) {
+		fullPath := prefix + path
+		remark := remarks[fullPath]
+		// 路径和备注都不匹配时，跳过读取文件属性。
+		pathMatches := search == "" || strings.Contains(strings.ToLower(fullPath), search)
+		if !pathMatches && !strings.Contains(strings.ToLower(remark.Text), search) {
 			return nil
 		}
 		fileType := fileCategory(path)
@@ -167,13 +177,20 @@ func listSpaceFiles(space fileSpace, prefix, category, search string, includePre
 		if err != nil {
 			return err
 		}
+		if remark.Modified != info.ModTime().UnixNano() {
+			if !pathMatches {
+				return nil
+			}
+			remark.Text = ""
+		}
 		escaped := (&url.URL{Path: "/" + path}).EscapedPath()
 		var preview string
 		if includePreview {
 			preview = mediaPreviewKind(mediaContentType(path))
 		}
 		files = append(files, listedFile{
-			Path:     prefix + path,
+			Path:     fullPath,
+			Remark:   remark.Text,
 			Owner:    owner,
 			Category: fileType,
 			URL:      space.url + escaped[1:],
@@ -238,9 +255,9 @@ func deleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	space, relative := requestAccount(r).fileLocation(path)
-	// 删除和收藏写入互斥，避免为刚删除的文件留下新收藏。
-	favoritesMu.Lock()
-	defer favoritesMu.Unlock()
+	// 删除期间禁止更新该文件的收藏和备注。
+	fileMetadataMu.Lock()
+	defer fileMetadataMu.Unlock()
 	if err := unlinkPublicFile(space.root, relative); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			http.Error(w, "文件不存在或已被删除。", http.StatusNotFound)
@@ -253,17 +270,23 @@ func deleteFile(w http.ResponseWriter, r *http.Request) {
 		fileServerError(w, "删除文件", err)
 		return
 	}
-	// 管理员和访客都能收藏访客空间里的文件，两边使用不同的可见路径。
+	// 管理员和访客使用不同的可见路径，分别清理两个账号的记录。
 	if space == guestSpace {
-		if err := removeFavorite(guestAccount, relative); err != nil {
-			log.Printf("清理访客收藏失败：%v", err)
-		}
+		clearFileRecords(guestAccount, relative)
 		path = guestPrefix + "/" + relative
 	}
-	if err := removeFavorite(adminAccount, path); err != nil {
-		log.Printf("清理管理员收藏失败：%v", err)
-	}
+	clearFileRecords(adminAccount, path)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// clearFileRecords 清理已删除文件的关联数据，清理失败不改变文件删除结果。
+func clearFileRecords(account accountName, path string) {
+	if err := removeFavorite(account, path); err != nil {
+		log.Printf("清理收藏失败，账号=%s，错误=%v", account, err)
+	}
+	if err := writeRemark(account, path, fileRemark{}); err != nil {
+		log.Printf("清理备注失败，账号=%s，错误=%v", account, err)
+	}
 }
 
 // unlinkPublicFile 固定真实父目录，再用文件删除操作移除目录项。

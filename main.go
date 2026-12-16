@@ -71,6 +71,7 @@ func main() {
 	mux.HandleFunc("POST /upload", app.upload)
 	mux.HandleFunc("GET /files", listFiles)
 	mux.HandleFunc("POST /files", setFavorite)
+	mux.HandleFunc("POST /remarks", setRemark)
 	mux.HandleFunc("GET /preview", previewMedia)
 	mux.HandleFunc("GET /thumbnail", thumbnailMedia)
 	mux.HandleFunc("DELETE /files", deleteFile)

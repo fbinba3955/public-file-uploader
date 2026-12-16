@@ -266,7 +266,7 @@ func (a *accountService) requireAccount(next http.Handler) http.Handler {
 		}
 		name := a.sessionAccount(r)
 		switch path {
-		case "/files", "/upload", "/preview", "/thumbnail":
+		case "/files", "/remarks", "/upload", "/preview", "/thumbnail":
 			// 新登录页优先使用会话，避免浏览器缓存的旧 Basic 账号覆盖 guest 会话。
 			legacyClient := r.Header.Get("Sec-Fetch-Mode") == ""
 			if name == "" && legacyClient {

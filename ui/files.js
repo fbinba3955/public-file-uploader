@@ -79,6 +79,15 @@ function renderFile(file) {
   }
   meta.textContent = metadata.join(' · ');
 
+  const editRemark = document.createElement('button');
+  editRemark.type = 'button';
+  editRemark.className = 'remark-button';
+  const remark = document.createElement('div');
+  remark.className = 'file-remark';
+  updateRemark(file, editRemark, remark);
+  editRemark.addEventListener('click', () => openRemarkEditor(file, editRemark, remark));
+  meta.append(editRemark);
+
   const actions = document.createElement('div');
   actions.className = 'file-actions';
   if (file.preview) {
@@ -104,10 +113,86 @@ function renderFile(file) {
   remove.setAttribute('aria-label', '删除 ' + file.path);
   remove.addEventListener('click', () => removeFile(file, remove));
 
-  details.append(name, meta);
+  details.append(name, meta, remark);
   actions.append(favorite, copy, remove);
   row.append(details, actions);
   return row;
+}
+
+// 备注只作为纯文本展示，未填写时不占用卡片高度。
+function updateRemark(file, button, remark) {
+  button.textContent = file.remark ? '编辑备注' : '添加备注';
+  button.setAttribute('aria-label', button.textContent + ' ' + file.path);
+  remark.textContent = file.remark || '';
+  remark.hidden = !file.remark;
+}
+
+// 各列表使用同一个编辑流程，保存失败时保留用户的输入。
+function openRemarkEditor(file, button, remark) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'remark-editor';
+  dialog.setAttribute('aria-labelledby', 'remark-title');
+  dialog.innerHTML = `
+    <h2 id="remark-title">文件备注</h2>
+    <p class="remark-path"></p>
+    <label for="remark-input">备注内容</label>
+    <textarea id="remark-input" rows="5" autofocus placeholder="输入备注，留空保存可清除备注"></textarea>
+    <div class="remark-footer">
+      <span role="status"></span>
+      <button type="button" class="secondary">取消</button>
+      <button type="button" data-save>保存</button>
+    </div>
+  `;
+  dialog.querySelector('.remark-path').textContent = file.path;
+  const input = dialog.querySelector('textarea');
+  const status = dialog.querySelector('[role="status"]');
+  const cancel = dialog.querySelector('.secondary');
+  const save = dialog.querySelector('[data-save]');
+  input.value = file.remark || '';
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (event) => {
+    if (save.disabled) event.preventDefault();
+  });
+  dialog.addEventListener('close', () => dialog.remove());
+  save.addEventListener('click', async () => {
+    const text = input.value.trim();
+    if (Array.from(text).length > 1000) {
+      status.textContent = '备注不能超过 1000 个字符。';
+      input.focus();
+      return;
+    }
+    save.disabled = cancel.disabled = input.readOnly = true;
+    status.textContent = '正在保存…';
+    try {
+      const response = await fetch('/remarks?' + new URLSearchParams({ path: file.path }), {
+        method: 'POST',
+        headers: { 'X-File-Upload': '1' },
+        body: text
+      });
+      if (response.status === 401) {
+        returnToLogin();
+        return;
+      }
+      if (!response.ok) {
+        status.textContent = response.status === 404 ? '文件已不存在。' : '保存失败，请重试。';
+        return;
+      }
+      file.remark = text;
+      updateRemark(file, button, remark);
+      dialog.close();
+      fileFeedback.textContent = text ? '备注已保存。' : '备注已清除。';
+      // 备注变化可能使当前搜索结果减少，重新计算总数并补齐本页。
+      if (fileSearch?.value.trim() || !button.isConnected || fileList.hasAttribute('aria-busy')) {
+        await loadFiles(activePage);
+      }
+    } catch {
+      status.textContent = '无法确认保存结果，请重试。';
+    } finally {
+      save.disabled = cancel.disabled = input.readOnly = false;
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // 星标显示当前状态，悬停和读屏提示下一步操作。

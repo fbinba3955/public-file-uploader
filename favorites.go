@@ -10,8 +10,8 @@ import (
 	"sync"
 )
 
-// 同一时间只允许一个请求修改收藏，避免多个页面同时操作时覆盖彼此的改动。
-var favoritesMu sync.Mutex
+// 收藏、备注与删除文件共用写锁，避免并发操作覆盖记录或留下已删除文件的备注。
+var fileMetadataMu sync.Mutex
 
 // favoriteFile 使用账号自己的隐藏文件保存收藏，不参与公开文件列表。
 func favoriteFile(account accountName) string {
@@ -20,41 +20,46 @@ func favoriteFile(account accountName) string {
 
 // readFavorites 以账号可见的完整路径为键，记录修改时间以区分同路径的新文件。
 func readFavorites(account accountName) (map[string]int64, error) {
-	favorites := make(map[string]int64)
-	data, err := os.ReadFile(favoriteFile(account))
+	return readFileRecords[int64](favoriteFile(account))
+}
+
+// readFileRecords 按文件路径读取当前账号的收藏或备注，首次使用时返回空表。
+func readFileRecords[T any](path string) (map[string]T, error) {
+	records := make(map[string]T)
+	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return favorites, nil
+		return records, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(data, &favorites); err != nil {
+	if err := json.Unmarshal(data, &records); err != nil {
 		return nil, err
 	}
-	if favorites == nil {
+	if records == nil {
 		return nil, fs.ErrInvalid
 	}
-	return favorites, nil
+	return records, nil
 }
 
-// saveFavorites 通过仅服务用户可读写的临时文件原子替换，读取列表时不会拿到半份数据。
-func saveFavorites(account accountName, favorites map[string]int64) error {
-	temp, err := os.CreateTemp(account.uploadSpace().root, ".favorites-*")
+// saveFileRecords 通过同目录的私有临时文件原子替换，读取列表时不会拿到半份数据。
+func saveFileRecords(path string, records any) error {
+	temp, err := os.CreateTemp(filepath.Dir(path), ".metadata-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(temp.Name())
-	if err := json.NewEncoder(temp).Encode(favorites); err != nil {
+	if err := json.NewEncoder(temp).Encode(records); err != nil {
 		temp.Close()
 		return err
 	}
 	if err := temp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(temp.Name(), favoriteFile(account))
+	return os.Rename(temp.Name(), path)
 }
 
-// removeFavorite 删除文件和取消收藏共用此逻辑，调用方持有 favoritesMu。
+// removeFavorite 删除文件和取消收藏共用此逻辑，调用方持有 fileMetadataMu。
 func removeFavorite(account accountName, path string) error {
 	favorites, err := readFavorites(account)
 	if err != nil {
@@ -64,7 +69,7 @@ func removeFavorite(account accountName, path string) error {
 		return nil
 	}
 	delete(favorites, path)
-	return saveFavorites(account, favorites)
+	return saveFileRecords(favoriteFile(account), favorites)
 }
 
 // setFavorite 按当前账号设置单个文件的收藏状态，重复请求不会反转状态。
@@ -76,8 +81,8 @@ func setFavorite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	account := requestAccount(r)
-	favoritesMu.Lock()
-	defer favoritesMu.Unlock()
+	fileMetadataMu.Lock()
+	defer fileMetadataMu.Unlock()
 	if favorite == "0" {
 		if err := removeFavorite(account, path); err != nil {
 			fileServerError(w, "取消收藏", err)
@@ -97,7 +102,7 @@ func setFavorite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		favorites[path] = info.ModTime().UnixNano()
-		if err := saveFavorites(account, favorites); err != nil {
+		if err := saveFileRecords(favoriteFile(account), favorites); err != nil {
 			fileServerError(w, "保存收藏", err)
 			return
 		}
