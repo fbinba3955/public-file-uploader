@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"log"
-	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -219,7 +218,7 @@ func visibleFilePath(path string) bool {
 	return true
 }
 
-// fileCategory 按扩展名归类常见格式，并用系统 MIME 映射补充音视频。
+// fileCategory 按扩展名归类常见格式，图片分类与预览使用相同的媒体类型。
 func fileCategory(path string) string {
 	extension := strings.ToLower(filepath.Ext(path))
 	switch extension {
@@ -237,7 +236,10 @@ func fileCategory(path string) string {
 		".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle", ".deb", ".rpm", ".appimage", ".flatpak":
 		return "安装包"
 	}
-	mediaType := mime.TypeByExtension(extension)
+	mediaType := mediaContentType(path)
+	if strings.HasPrefix(mediaType, "image/") {
+		return "图片"
+	}
 	if strings.HasPrefix(mediaType, "audio/") {
 		return "音频"
 	}

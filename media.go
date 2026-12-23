@@ -15,8 +15,30 @@ import (
 func mediaContentType(path string) string {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
+	case ".jpg", ".jpeg", ".jpe", ".jfif":
+		return "image/jpeg"
+	case ".png":
+		return "image/png"
 	case ".apng":
 		return "image/apng"
+	case ".gif":
+		return "image/gif"
+	case ".webp":
+		return "image/webp"
+	case ".bmp":
+		return "image/bmp"
+	case ".svg":
+		return "image/svg+xml"
+	case ".avif":
+		return "image/avif"
+	case ".heic":
+		return "image/heic"
+	case ".heif":
+		return "image/heif"
+	case ".tif", ".tiff":
+		return "image/tiff"
+	case ".ico":
+		return "image/x-icon"
 	case ".mkv":
 		return "video/x-matroska"
 	case ".ts", ".m2ts", ".mts":

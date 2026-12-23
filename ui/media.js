@@ -21,6 +21,9 @@ const mediaDirectLink = mediaDialog.querySelector('a');
 // 预览在用户点击后加载，保持在已登录的 HTTPS 页面内。
 function openMediaPreview(file) {
   const isVideo = file.preview === 'video';
+  const query = new URLSearchParams({ path: file.path });
+  // 浏览器无法解码原图时，只尝试一次服务端生成的 JPEG。
+  let usingThumbnail = false;
   const element = document.createElement(isVideo ? 'video' : 'img');
   if (isVideo) {
     element.controls = true;
@@ -32,11 +35,16 @@ function openMediaPreview(file) {
 
   element.addEventListener(isVideo ? 'loadedmetadata' : 'load', () => {
     if (element === mediaContent.firstElementChild) {
-      mediaStatus.textContent = '';
+      mediaStatus.textContent = usingThumbnail ? '原图无法显示，当前显示缩略图。' : '';
     }
   });
   element.addEventListener('error', () => {
     if (element === mediaContent.firstElementChild) {
+      if (!isVideo && !usingThumbnail) {
+        usingThumbnail = true;
+        element.src = '/thumbnail?' + query;
+        return;
+      }
       element.hidden = true;
       mediaStatus.textContent = '浏览器无法预览此文件，可尝试打开直链。';
     }
@@ -46,7 +54,7 @@ function openMediaPreview(file) {
   mediaDirectLink.href = file.url;
   mediaStatus.textContent = isVideo ? '正在加载视频…' : '正在加载图片…';
   mediaContent.replaceChildren(element);
-  element.src = '/preview?' + new URLSearchParams({ path: file.path });
+  element.src = '/preview?' + query;
   mediaDialog.showModal();
   closeMediaButton.focus();
 
@@ -103,6 +111,13 @@ function renderMediaThumbnail(file) {
     play.setAttribute('aria-hidden', 'true');
     button.append(play);
   }
-  image.src = '/thumbnail?' + new URLSearchParams({ path: file.path });
+  const query = new URLSearchParams({ path: file.path });
+  if (!isVideo) {
+    // 缩略图生成失败时按需加载原图，避免反复重试或把视频当作图片下载。
+    image.addEventListener('error', () => {
+      image.src = '/preview?' + query;
+    }, { once: true });
+  }
+  image.src = '/thumbnail?' + query;
   return button;
 }

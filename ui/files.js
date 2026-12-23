@@ -58,7 +58,7 @@ function updatePageControls(loading) {
   refreshFiles.disabled = loading;
 }
 
-// 文件名和分类通过文本节点展示，文件名链接可以打开直链。
+// 点击图片文件名打开站内预览，保留原有直链供右键和组合键使用。
 function renderFile(file) {
   const row = document.createElement('li');
   const details = document.createElement('div');
@@ -70,6 +70,15 @@ function renderFile(file) {
   name.target = '_blank';
   name.rel = 'noopener noreferrer';
   name.textContent = file.owner === 'guest' ? file.path.slice('_guest/'.length) : file.path;
+  if (file.preview === 'image') {
+    name.title = '预览图片';
+    name.setAttribute('aria-haspopup', 'dialog');
+    name.addEventListener('click', (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      openMediaPreview(file);
+    });
+  }
 
   const meta = document.createElement('div');
   meta.className = 'file-meta';
