@@ -404,3 +404,38 @@ section {
   font-size: .875rem;
   font-weight: 650;
 }
+
+/* 上传和浏览共用分组选择区，窄屏下管理按钮另起一行。 */
+.group-picker {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin: 0 0 1rem;
+}
+.browse-panel .group-picker { margin-top: 1rem; }
+.group-picker > div { min-width: 0; flex: 1 1 15rem; }
+.group-picker button, .group-picker select { min-height: 2.8rem; }
+.group-picker select, .file-group {
+  max-width: 100%;
+  font: inherit;
+  color: #20513c;
+  border: 1px solid #c4d2ca;
+  border-radius: .55rem;
+  background: #f6f9f7;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.group-picker select { width: 100%; padding: .55rem .7rem; }
+.file-group {
+  display: block;
+  margin-top: .4rem;
+  font-size: .85rem;
+  padding: .32rem .42rem;
+}
+.files-grid .file-details { width: 100%; }
+.file-group:disabled { cursor: wait; opacity: .65; }
+@media (max-width: 42rem) {
+  .group-picker > div { flex-basis: 100%; }
+  .group-picker button { padding: .5rem; font-size: .88rem; }
+}

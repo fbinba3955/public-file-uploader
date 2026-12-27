@@ -26,6 +26,11 @@ let searchTimer;
 
 // 渲染服务器返回的当前页，首页仅显示本页文件数。
 function renderFiles(result) {
+  // 文件和分组由同一次请求返回。其他页面已删除当前组时重新加载全部分组。
+  if (syncGroupPicker(result.groups)) {
+    loadFiles();
+    return;
+  }
   const rows = document.createDocumentFragment();
   for (const file of result.items) {
     rows.append(renderFile(file));
@@ -33,7 +38,7 @@ function renderFiles(result) {
   fileList.replaceChildren(rows);
 
   if (result.total === 0) {
-    fileCount.textContent = category || fileSearch?.value.trim()
+    fileCount.textContent = category || (pagination && groupSelect.value) || fileSearch?.value.trim()
       ? '没有符合条件的文件。'
       : onlyFavorites ? '还没有收藏文件。点击文件旁的 ☆ 即可收藏。' : '还没有上传文件。';
   } else {
@@ -122,7 +127,7 @@ function renderFile(file) {
   remove.setAttribute('aria-label', '删除 ' + file.path);
   remove.addEventListener('click', () => removeFile(file, remove));
 
-  details.append(name, meta, remark);
+  details.append(name, meta, renderFileGroup(file), remark);
   actions.append(favorite, copy, remove);
   row.append(details, actions);
   return row;
@@ -265,6 +270,9 @@ async function loadFiles(page = 1) {
   const query = new URLSearchParams({ limit: pageSize, page });
   if (onlyFavorites) {
     query.set('favorites', '1');
+  }
+  if (pagination && groupSelect.value) {
+    query.set('group', groupSelect.value);
   }
   if (category) {
     query.set('category', category);

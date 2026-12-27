@@ -6,6 +6,7 @@
   <title>文件浏览</title>
   <link rel="stylesheet" href="/upload.css">
   <script src="/media.js" defer></script>
+  <script src="/groups.js" defer></script>
   <script src="/files.js" defer></script>
 </head>
 <body>
@@ -26,6 +27,15 @@
         <input id="file-search" type="search" placeholder="文件名、路径或备注">
       </div>
       <button id="refresh-files" class="secondary" type="button">刷新列表</button>
+    </div>
+    <div class="group-picker">
+      <div>
+        <label for="group-select">文件分组</label>
+        <select id="group-select" disabled><option value="">全部分组</option></select>
+      </div>
+      <button id="new-group" class="secondary" type="button">新建分组</button>
+      <button id="rename-group" class="secondary" type="button" hidden>重命名</button>
+      <button id="delete-group" class="danger" type="button" hidden>删除分组</button>
     </div>
     <div id="file-categories" class="file-categories" role="group" aria-label="文件类型">
       <button type="button" data-category="" aria-pressed="true">全部</button>

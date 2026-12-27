@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/upload.css">
   <script src="/upload.js" defer></script>
   <script src="/media.js" defer></script>
+  <script src="/groups.js" defer></script>
   <script src="/files.js" defer></script>
 </head>
 <body>
@@ -22,6 +23,15 @@
     <form id="upload-form">
       <label for="file">选择文件</label>
       <input id="file" type="file" required>
+      <div class="group-picker">
+        <div>
+          <label for="group-select">上传到分组</label>
+          <select id="group-select" disabled><option value="">未分组</option></select>
+        </div>
+        <button id="new-group" class="secondary" type="button">新建分组</button>
+        <button id="rename-group" class="secondary" type="button" hidden>重命名</button>
+        <button id="delete-group" class="danger" type="button" hidden>删除分组</button>
+      </div>
       <button id="submit" type="submit">上传文件</button>
     </form>
     <progress id="progress" max="100" aria-label="上传进度" hidden></progress>

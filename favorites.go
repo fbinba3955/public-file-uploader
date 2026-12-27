@@ -10,7 +10,7 @@ import (
 	"sync"
 )
 
-// 收藏、备注与删除文件共用写锁，避免并发操作覆盖记录或留下已删除文件的备注。
+// 收藏、备注、分组与删除文件共用写锁，避免并发操作覆盖记录或留下已删除文件的备注。
 var fileMetadataMu sync.Mutex
 
 // favoriteFile 使用账号自己的隐藏文件保存收藏，不参与公开文件列表。
@@ -23,7 +23,7 @@ func readFavorites(account accountName) (map[string]int64, error) {
 	return readFileRecords[int64](favoriteFile(account))
 }
 
-// readFileRecords 按文件路径读取当前账号的收藏或备注，首次使用时返回空表。
+// readFileRecords 读取当前账号的收藏、备注或分组，首次使用时返回空表。
 func readFileRecords[T any](path string) (map[string]T, error) {
 	records := make(map[string]T)
 	data, err := os.ReadFile(path)

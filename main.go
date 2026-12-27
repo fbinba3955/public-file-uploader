@@ -51,7 +51,9 @@ type uploader struct {
 
 // uploadResult 是网页用来展示和复制的公网地址。
 type uploadResult struct {
-	URL string `json:"url"`
+	URL     string `json:"url"`
+	GroupID string `json:"groupId,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
 
 func main() {
@@ -63,6 +65,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if err := initialGroups(); err != nil {
+		log.Printf("初始化文件分组失败：%v", err)
+	}
 	app := &uploader{writing: make(chan struct{}, 1)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /login", accounts.serveLogin)
@@ -72,6 +77,10 @@ func main() {
 	mux.HandleFunc("GET /files", listFiles)
 	mux.HandleFunc("POST /files", setFavorite)
 	mux.HandleFunc("POST /remarks", setRemark)
+	mux.HandleFunc("GET /groups", manageGroups)
+	mux.HandleFunc("POST /groups", manageGroups)
+	mux.HandleFunc("DELETE /groups", manageGroups)
+	mux.HandleFunc("POST /file-group", setFileGroup)
 	mux.HandleFunc("GET /preview", previewMedia)
 	mux.HandleFunc("GET /thumbnail", thumbnailMedia)
 	mux.HandleFunc("DELETE /files", deleteFile)
@@ -146,6 +155,19 @@ func (app *uploader) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 传输前核对组是否存在，避免选错分组后重复上传大文件。
+	groupID := r.URL.Query().Get("group")
+	if groupID != "" {
+		groups, err := readGroups(account)
+		if err != nil {
+			fileServerError(w, "读取文件分组", err)
+			return
+		}
+		if _, ok := groups[groupID]; !ok {
+			http.Error(w, errUnknownGroup.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	linkName, err := saveUpload(space.root, name, r.Body)
 	if err != nil {
 		log.Printf("保存上传文件失败：%v", err)
@@ -156,9 +178,25 @@ func (app *uploader) upload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "上传未完成，请重试。", http.StatusInternalServerError)
 		return
 	}
+	result := uploadResult{URL: space.url + url.PathEscape(linkName)}
+	// 同名文件可能已自动改名。分组保存失败时仍返回已上传文件的直链。
+	if groupID != "" {
+		fileMetadataMu.Lock()
+		info, groupErr := os.Stat(filepath.Join(space.root, linkName))
+		if groupErr == nil {
+			groupErr = assignGroup(account, linkName, groupID, info.ModTime().UnixNano())
+		}
+		fileMetadataMu.Unlock()
+		if groupErr != nil {
+			log.Printf("上传后分组失败，账号=%s，错误=%v", account, groupErr)
+			result.Warning = "文件已上传，未能归组。请在最近上传中设置分组，无需重传。"
+		} else {
+			result.GroupID = groupID
+		}
+	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
-	if err := json.NewEncoder(w).Encode(uploadResult{URL: space.url + url.PathEscape(linkName)}); err != nil {
+	if err := json.NewEncoder(w).Encode(result); err != nil {
 		log.Printf("返回文件直链失败：%v", err)
 	}
 }

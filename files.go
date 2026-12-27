@@ -26,15 +26,17 @@ type listedFile struct {
 	Owner    string    `json:"owner,omitempty"`
 	Favorite bool      `json:"favorite,omitempty"`
 	Remark   string    `json:"remark,omitempty"`
+	GroupID  string    `json:"groupId,omitempty"`
 	Modified time.Time `json:"-"`
 }
 
 // filePage 返回筛选后的分页结果，页码从 1 开始。
 type filePage struct {
-	Items []listedFile `json:"items"`
-	Page  int          `json:"page"`
-	Pages int          `json:"pages"`
-	Total int          `json:"total"`
+	Items  []listedFile  `json:"items"`
+	Groups []groupOption `json:"groups"`
+	Page   int           `json:"page"`
+	Pages  int           `json:"pages"`
+	Total  int           `json:"total"`
 }
 
 // listFiles 枚举公开目录及其子目录中的普通文件。
@@ -79,6 +81,14 @@ func listFiles(w http.ResponseWriter, r *http.Request) {
 		files = append(files, others...)
 	}
 
+	// 分组与文件类型、搜索、收藏共同筛选，返回的总数和页数仅包含匹配项。
+	groups, err := readGroups(account)
+	if err != nil {
+		fileServerError(w, "读取文件分组", err)
+		return
+	}
+	files = groups.filter(files, query.Get("group"))
+
 	// 在分页前筛选收藏，保证搜索、分类、总数和页码都基于收藏结果。
 	onlyFavorites := query.Get("favorites") == "1"
 	if limit > 0 || onlyFavorites {
@@ -114,8 +124,9 @@ func listFiles(w http.ResponseWriter, r *http.Request) {
 		page = min(page, pages)
 		start := (page - 1) * limit
 		result = filePage{
-			Items: files[start:min(start+limit, len(files))],
-			Page:  page, Pages: pages, Total: len(files),
+			Items:  files[start:min(start+limit, len(files))],
+			Groups: groups.options(),
+			Page:   page, Pages: pages, Total: len(files),
 		}
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -257,7 +268,7 @@ func deleteFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	space, relative := requestAccount(r).fileLocation(path)
-	// 删除期间禁止更新该文件的收藏和备注。
+	// 删除期间禁止更新该文件的收藏、备注和分组。
 	fileMetadataMu.Lock()
 	defer fileMetadataMu.Unlock()
 	if err := unlinkPublicFile(space.root, relative); err != nil {
@@ -283,6 +294,9 @@ func deleteFile(w http.ResponseWriter, r *http.Request) {
 
 // clearFileRecords 清理已删除文件的关联数据，清理失败不改变文件删除结果。
 func clearFileRecords(account accountName, path string) {
+	if err := assignGroup(account, path, "", 0); err != nil {
+		log.Printf("清理分组失败，账号=%s，错误=%v", account, err)
+	}
 	if err := removeFavorite(account, path); err != nil {
 		log.Printf("清理收藏失败，账号=%s，错误=%v", account, err)
 	}
