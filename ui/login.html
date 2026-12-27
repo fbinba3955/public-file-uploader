@@ -7,21 +7,35 @@
   <link rel="stylesheet" href="/upload.css">
 </head>
 <body>
-  <main class="login-panel">
-    <h1>挂载服务登录</h1>
-    {{if .Message}}<p class="login-error" role="alert">{{.Message}}</p>{{end}}
-    <form method="post" action="/login">
-      <input type="hidden" name="next" value="{{.Next}}">
-      <div>
-        <label for="username">用户名</label>
-        <input id="username" name="username" autocomplete="username" required autofocus>
+  <main class="login-stage">
+    <div class="login-card">
+      <div class="login-head">
+        <div class="login-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"/><path d="m8 17 4-4 4 4"/><path d="M4 14.9A7 7 0 1 1 15.7 8h1.8a4.5 4.5 0 0 1 2.5 8.2"/></svg>
+        </div>
+        <h1>挂载服务登录</h1>
+        <p>登录后可上传文件、管理分组与获取公开直链</p>
       </div>
-      <div>
-        <label for="password">密码</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required>
-      </div>
-      <button type="submit">登录</button>
-    </form>
+      {{if .Message}}<p class="login-error" role="alert">{{.Message}}</p>{{end}}
+      <form method="post" action="/login">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <div class="form-field">
+          <label for="username">用户名</label>
+          <div class="input-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+            <input id="username" type="text" name="username" autocomplete="username" required autofocus placeholder="输入用户名">
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="password">密码</label>
+          <div class="input-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <input id="password" type="password" name="password" autocomplete="current-password" required placeholder="输入密码">
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary login-submit">登录管理后台</button>
+      </form>
+    </div>
   </main>
 </body>
 </html>

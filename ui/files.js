@@ -23,6 +23,28 @@ let activePage = 1;
 let totalPages = 1;
 let currentRefresh = 0;
 let searchTimer;
+let toastTimer;
+
+// 读屏区域始终挂载，新的操作会替换上一次提示并重新开始计时。
+function showToast(message) {
+  clearTimeout(toastTimer);
+  fileFeedback.textContent = message;
+  toastTimer = setTimeout(() => { fileFeedback.textContent = ''; }, 3200);
+}
+
+// 复制成功才显示确认状态，保留原按钮和辅助名称。
+function markCopied(button) {
+  const original = Array.from(button.childNodes);
+  button.textContent = '✓ 已复制';
+  button.classList.add('copied');
+  button.disabled = true;
+  showToast('已复制直链。');
+  setTimeout(() => {
+    button.replaceChildren(...original);
+    button.classList.remove('copied');
+    button.disabled = false;
+  }, 1400);
+}
 
 // 渲染服务器返回的当前页，首页仅显示本页文件数。
 function renderFiles(result) {
@@ -38,7 +60,7 @@ function renderFiles(result) {
   fileList.replaceChildren(rows);
 
   if (result.total === 0) {
-    fileCount.textContent = category || (pagination && groupSelect.value) || fileSearch?.value.trim()
+    fileCount.textContent = category || (pagination && activeGroup) || fileSearch?.value.trim()
       ? '没有符合条件的文件。'
       : onlyFavorites ? '还没有收藏文件。点击文件旁的 ☆ 即可收藏。' : '还没有上传文件。';
   } else {
@@ -48,8 +70,8 @@ function renderFiles(result) {
   activePage = result.page;
   totalPages = result.pages;
   if (pagination) {
-    pageLabel.textContent = '第 ' + activePage + ' / ' + totalPages + ' 页';
-    pagination.hidden = totalPages <= 1;
+    pageLabel.textContent = '共 ' + result.total + ' 个 · 第 ' + activePage + ' / ' + totalPages + ' 页';
+    pagination.hidden = !result.total;
   }
 }
 
@@ -66,8 +88,22 @@ function updatePageControls(loading) {
 // 点击图片文件名打开站内预览，保留原有直链供右键和组合键使用。
 function renderFile(file) {
   const row = document.createElement('li');
+  row.className = 'file-row';
+  const visual = categoryVisual(file.category);
+  const cover = file.preview ? renderMediaThumbnail(file) : document.createElement('div');
+  cover.classList.add('file-visual', visual.cls);
+  if (!file.preview) {
+    cover.setAttribute('aria-hidden', 'true');
+    cover.innerHTML = visual.svg;
+  }
+  const extension = document.createElement('span');
+  extension.className = 'grid-cover-ext';
+  extension.textContent = file.path.split('/').pop().match(/\.([^.]+)$/)?.[1] || 'FILE';
+  extension.setAttribute('aria-hidden', 'true');
   const details = document.createElement('div');
-  details.className = 'file-details';
+  details.className = 'file-main';
+  const title = document.createElement('div');
+  title.className = 'file-title-line';
 
   const name = document.createElement('a');
   name.className = 'file-name';
@@ -75,8 +111,8 @@ function renderFile(file) {
   name.target = '_blank';
   name.rel = 'noopener noreferrer';
   name.textContent = file.owner === 'guest' ? file.path.slice('_guest/'.length) : file.path;
+  name.title = name.textContent;
   if (file.preview === 'image') {
-    name.title = '预览图片';
     name.setAttribute('aria-haspopup', 'dialog');
     name.addEventListener('click', (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -85,59 +121,51 @@ function renderFile(file) {
     });
   }
 
-  const meta = document.createElement('div');
-  meta.className = 'file-meta';
-  const metadata = [file.category, formatFileSize(file.size)];
+  title.append(name);
   if (file.owner) {
-    metadata.push(file.owner);
+    const owner = document.createElement('span');
+    owner.className = 'owner-tag';
+    owner.textContent = file.owner;
+    title.append(owner);
   }
-  meta.textContent = metadata.join(' · ');
+  const meta = document.createElement('div');
+  meta.className = 'file-sub-line';
+  meta.textContent = file.category + ' · ' + formatFileSize(file.size);
+  meta.append(renderFileGroup(file));
 
-  const editRemark = document.createElement('button');
-  editRemark.type = 'button';
-  editRemark.className = 'remark-button';
+  const editRemark = iconButton('edit', '添加备注', 'act-icon');
   const remark = document.createElement('div');
-  remark.className = 'file-remark';
+  remark.className = 'file-remark-text';
   updateRemark(file, editRemark, remark);
   editRemark.addEventListener('click', () => openRemarkEditor(file, editRemark, remark));
-  meta.append(editRemark);
 
   const actions = document.createElement('div');
   actions.className = 'file-actions';
-  if (file.preview) {
-    row.append(renderMediaThumbnail(file));
-  }
-
-  const favorite = document.createElement('button');
-  favorite.type = 'button';
-  favorite.className = 'secondary favorite-button';
+  const favorite = iconButton('star', '加入收藏', 'act-icon favorite-button');
   updateFavoriteButton(file, favorite);
   favorite.addEventListener('click', () => toggleFavorite(file, favorite));
 
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'secondary';
-  copy.textContent = '复制直链';
-  copy.addEventListener('click', () => copyFileLink(file));
+  const copy = iconButton('copy', '复制直链', 'copy-btn');
+  copy.append('复制直链');
+  copy.setAttribute('aria-label', '复制直链 ' + file.path);
+  copy.addEventListener('click', () => copyFileLink(file, copy));
 
-  const remove = document.createElement('button');
-  remove.type = 'button';
-  remove.className = 'danger';
-  remove.textContent = '删除';
+  const remove = iconButton('remove', '删除文件', 'act-icon is-del');
   remove.setAttribute('aria-label', '删除 ' + file.path);
   remove.addEventListener('click', () => removeFile(file, remove));
 
-  details.append(name, meta, renderFileGroup(file), remark);
-  actions.append(favorite, copy, remove);
-  row.append(details, actions);
+  details.append(title, meta, remark);
+  actions.append(favorite, editRemark, copy, remove);
+  row.append(cover, extension, details, actions);
   return row;
 }
 
 // 备注只作为纯文本展示，未填写时不占用卡片高度。
 function updateRemark(file, button, remark) {
-  button.textContent = file.remark ? '编辑备注' : '添加备注';
-  button.setAttribute('aria-label', button.textContent + ' ' + file.path);
-  remark.textContent = file.remark || '';
+  button.classList.toggle('has-remark', !!file.remark);
+  button.title = file.remark ? '编辑备注' : '添加备注';
+  button.setAttribute('aria-label', button.title + ' ' + file.path);
+  remark.textContent = remark.title = file.remark || '';
   remark.hidden = !file.remark;
 }
 
@@ -153,8 +181,8 @@ function openRemarkEditor(file, button, remark) {
     <textarea id="remark-input" rows="5" autofocus placeholder="输入备注，留空保存可清除备注"></textarea>
     <div class="remark-footer">
       <span role="status"></span>
-      <button type="button" class="secondary">取消</button>
-      <button type="button" data-save>保存</button>
+      <button type="button" class="secondary btn">取消</button>
+      <button type="button" class="btn btn-primary" data-save>保存</button>
     </div>
   `;
   dialog.querySelector('.remark-path').textContent = file.path;
@@ -194,7 +222,7 @@ function openRemarkEditor(file, button, remark) {
       file.remark = text;
       updateRemark(file, button, remark);
       dialog.close();
-      fileFeedback.textContent = text ? '备注已保存。' : '备注已清除。';
+      showToast(text ? '备注已保存。' : '备注已清除。');
       // 备注变化可能使当前搜索结果减少，重新计算总数并补齐本页。
       if (fileSearch?.value.trim() || !button.isConnected || fileList.hasAttribute('aria-busy')) {
         await loadFiles(activePage);
@@ -211,7 +239,7 @@ function openRemarkEditor(file, button, remark) {
 
 // 星标显示当前状态，悬停和读屏提示下一步操作。
 function updateFavoriteButton(file, button) {
-  button.textContent = file.favorite ? '★' : '☆';
+  button.classList.toggle('is-fav', !!file.favorite);
   button.title = file.favorite ? '取消收藏' : '加入收藏';
   button.setAttribute('aria-pressed', String(!!file.favorite));
   button.setAttribute('aria-label', button.title + ' ' + file.path);
@@ -222,7 +250,6 @@ async function toggleFavorite(file, button) {
   const favorite = !file.favorite;
   const query = new URLSearchParams({ path: file.path, favorite: favorite ? '1' : '0' });
   button.disabled = true;
-  fileFeedback.textContent = '';
   try {
     const response = await fetch('/files?' + query, {
       method: 'POST',
@@ -233,17 +260,17 @@ async function toggleFavorite(file, button) {
       return;
     }
     if (!response.ok) {
-      fileFeedback.textContent = response.status === 404 ? '文件已不存在。' : '更新收藏失败，请重试。';
+      showToast(response.status === 404 ? '文件已不存在。' : '更新收藏失败，请重试。');
       return;
     }
     file.favorite = favorite;
     updateFavoriteButton(file, button);
-    fileFeedback.textContent = favorite ? '已加入收藏。' : '已取消收藏。';
+    showToast(favorite ? '已加入收藏。' : '已取消收藏。');
     if (onlyFavorites || !button.isConnected || fileList.hasAttribute('aria-busy')) {
       await loadFiles(activePage);
     }
   } catch {
-    fileFeedback.textContent = '无法确认收藏结果，请刷新列表。';
+    showToast('无法确认收藏结果，请刷新列表。');
   } finally {
     button.disabled = false;
   }
@@ -271,8 +298,8 @@ async function loadFiles(page = 1) {
   if (onlyFavorites) {
     query.set('favorites', '1');
   }
-  if (pagination && groupSelect.value) {
-    query.set('group', groupSelect.value);
+  if (pagination && activeGroup) {
+    query.set('group', activeGroup);
   }
   if (category) {
     query.set('category', category);
@@ -309,10 +336,10 @@ async function loadFiles(page = 1) {
 }
 
 // 复制已有文件的直链，剪贴板不可用时显示可手动复制的地址。
-async function copyFileLink(file) {
+async function copyFileLink(file, button) {
   try {
     await navigator.clipboard.writeText(file.url);
-    fileFeedback.textContent = '已复制直链。';
+    markCopied(button);
   } catch {
     window.prompt('请复制以下直链', file.url);
   }
@@ -324,7 +351,7 @@ async function removeFile(file, button) {
     return;
   }
   button.disabled = true;
-  fileFeedback.textContent = '正在删除…';
+  showToast('正在删除…');
   try {
     const query = new URLSearchParams({ path: file.path });
     const response = await fetch('/files?' + query, {
@@ -332,18 +359,18 @@ async function removeFile(file, button) {
       headers: { 'X-File-Upload': '1' }
     });
     if (!response.ok && response.status !== 404) {
-      fileFeedback.textContent = '删除失败，请刷新列表后重试。';
+      showToast('删除失败，请刷新列表后重试。');
       return;
     }
     const deletedRow = button.closest('li');
     if (deletedRow.contains(document.activeElement)) {
-      (fileSearch ?? document.querySelector('.library-header a')).focus();
+      (fileSearch ?? document.querySelector('.link-more')).focus();
     }
     deletedRow.remove();
-    fileFeedback.textContent = response.ok ? '文件已删除。' : '文件已不存在。';
+    showToast(response.ok ? '文件已删除。' : '文件已不存在。');
     await loadFiles(activePage);
   } catch {
-    fileFeedback.textContent = '无法确认删除结果，请刷新列表。';
+    showToast('无法确认删除结果，请刷新列表。');
   } finally {
     button.disabled = false;
   }

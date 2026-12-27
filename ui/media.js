@@ -4,11 +4,11 @@ mediaDialog.setAttribute('aria-labelledby', 'media-preview-title');
 mediaDialog.innerHTML = `
   <div class="media-preview-header">
     <h2 id="media-preview-title"></h2>
-    <button type="button" class="secondary" data-preview-close>关闭</button>
+    <button type="button" class="btn btn-sm" data-preview-close>关闭</button>
   </div>
   <p class="media-preview-status" role="status"></p>
   <div class="media-preview-content"></div>
-  <a class="nav-link" target="_blank" rel="noopener noreferrer">打开直链</a>
+  <a class="btn btn-sm" target="_blank" rel="noopener noreferrer">打开直链</a>
 `;
 document.body.append(mediaDialog);
 
@@ -85,14 +85,14 @@ function renderMediaThumbnail(file) {
   const isVideo = file.preview === 'video';
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'media-thumbnail';
+  button.className = 'is-thumb';
   button.classList.toggle('is-video', isVideo);
   button.setAttribute('aria-label', (isVideo ? '播放 ' : '预览 ') + file.path);
   button.addEventListener('click', () => openMediaPreview(file));
 
   const placeholder = document.createElement('span');
   placeholder.className = 'thumbnail-placeholder';
-  placeholder.textContent = isVideo ? '视频' : '图片';
+  placeholder.innerHTML = categoryVisual(file.category).svg;
   placeholder.setAttribute('aria-hidden', 'true');
 
   const image = document.createElement('img');
@@ -107,7 +107,8 @@ function renderMediaThumbnail(file) {
 
   if (isVideo) {
     const play = document.createElement('span');
-    play.className = 'thumbnail-play';
+    play.className = 'thumb-play-dot';
+    play.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20"/></svg>';
     play.setAttribute('aria-hidden', 'true');
     button.append(play);
   }
